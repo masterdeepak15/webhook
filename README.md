@@ -34,8 +34,10 @@ Designed for developers to capture, inspect, and debug incoming HTTP requests fr
 ## 🚀 Installation
 
 ```bash
-pip install flask
+pip install -r requirements.txt
 ```
+
+(`mitmproxy` is only needed for the Proxy feature; webhook mode works with just `flask`.)
 
 ---
 
@@ -101,8 +103,12 @@ Example endpoints:
 | Endpoint            | Method | Description                  |
 |--------------------|--------|------------------------------|
 | `/`                | GET    | Web UI dashboard             |
-| `/api/requests`    | GET    | Get all captured requests    |
-| `/api/clear`       | POST   | Clear request logs           |
+| `/api/requests`    | GET    | Captured webhook requests    |
+| `/api/flows?source=webhook\|proxy` | GET | Flows (request + response) |
+| `/api/clear`       | POST   | Clear logs (`{"source":"webhook"\|"proxy"}`) |
+| `/api/proxy`       | GET/POST | Proxy status / start, stop, targets, intercept hosts |
+| `/api/proxy/ca`    | GET    | Download the proxy CA certificate |
+| `/api/flows/<id>/resume` · `/drop` | POST | Forward (with optional `edits`) or drop an intercepted flow |
 | `/<any_path>`      | ALL    | Capture incoming webhook     |
 
 ---
@@ -110,10 +116,30 @@ Example endpoints:
 ## ⚙️ Configuration
 
 ```python
-MAX_REQUESTS = 200
+MAX_FLOWS = 200   # flows.py - per store (webhook and proxy are separate)
 ```
 
 - Limits stored requests in memory (FIFO queue)
+
+---
+
+## 🛰 Proxy mode (Burp-style capture)
+
+Open the **Proxy** tab to watch real traffic between a client and other servers, with the
+request and response side by side.
+
+1. Add one or more **targets** (`api.example.com`, `*.stripe.com`). With no targets nothing is recorded.
+2. Switch **Capture** on (default `127.0.0.1:8080`, loopback only).
+3. Point the client's HTTP/HTTPS proxy at `127.0.0.1:8080`.
+4. For HTTPS, download the **CA certificate** from the Proxy bar and trust it on the client
+   (Windows: import into *Trusted Root Certification Authorities*; `curl --cacert webhook-debugger-ca.pem`).
+   The CA is generated into `./.proxy-ca/` (git-ignored). Hosts that are not targets are tunnelled untouched.
+5. Filter by **HTTP / HTTPS / WebSocket**. WebSocket flows list each frame.
+6. Tick **intercept** on a target to pause its requests and responses; edit, then Forward or Drop
+   (auto-forwards unchanged after 60 s). Off by default; WebSocket frames are never paused.
+
+Limits: in-memory only, bodies shown up to 1 MB (decoded copy; forwarded bytes are never altered),
+no auth - keep it on localhost.
 
 ---
 
